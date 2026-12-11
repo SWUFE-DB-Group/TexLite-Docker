@@ -23,7 +23,25 @@ To customize the deployment, copy `env.example` to `.env` and edit it before run
 
 For headless initialization, pass `TEXLITE_INIT_PASSWORD` from your secret store in the environment of `./scripts/init.sh`. The script passes it only to the one-off initialization container. Keep it out of `.env`.
 
-For manual initialization, create both host directories first and give the configured UID/GID read and write access, then run `docker compose run --rm texlite init`.
+<details>
+<summary>Manual initialization with Docker Compose</summary>
+
+Run these commands from the repository directory. If you changed the mount paths in `.env`, create those directories in place of the defaults shown here. The configured UID/GID needs read and write access to both directories.
+
+```sh
+test -f .env || cp env.example .env
+(umask 077 && mkdir -p \
+  "$HOME/.config/texlite-docker" \
+  "$HOME/.local/share/texlite-docker")
+
+docker compose config --quiet &&
+  docker compose run --rm texlite init &&
+  docker compose up -d --wait
+```
+
+Enter the initial administrator password when prompted. Each deployment needs to be initialized only once.
+
+</details>
 
 ## Configuration
 
@@ -59,6 +77,9 @@ For an upgrade, stop the service with `docker compose stop texlite` and back up 
 
 ## Migrate from deployment.json
 
+<details>
+<summary>Show migration steps</summary>
+
 The native workflow uses `.env`. Existing installations continue with their mounted configuration, database, and administrator account.
 
 1. Stop the old service and back up the original config and data directories together. Before updating the checkout, you can stop it with `./scripts/compose.sh stop texlite`. If you already updated, find the old deployment with `docker compose ls -a` or `docker ps` and stop its container.
@@ -77,6 +98,8 @@ The native workflow uses `.env`. Existing installations continue with their moun
 4. Run `docker compose up -d` and verify your existing administrator login and projects. An initialized deployment skips the `init` command. Use `TEXLITE_IMAGE` to keep the previous release pinned if you want to migrate Compose and upgrade the image separately.
 
 Update any automation that used the old script. The four first-initialization values in `deployment.json` are already recorded in the existing configuration or database.
+
+</details>
 
 TexLite is designed for small, trusted teams. Treat project sources, project-level `latexmkrc`, Git tokens, and administrator credentials as trusted inputs.
 

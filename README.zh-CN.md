@@ -23,7 +23,25 @@ docker compose up -d
 
 无人值守初始化时，从凭据存储将 `TEXLITE_INIT_PASSWORD` 提供给 `./scripts/init.sh` 进程。脚本只把密码传给一次性初始化容器，请勿写入 `.env`。
 
-手动初始化时，先创建两个宿主机目录并确保配置的 UID/GID 能读写，再执行 `docker compose run --rm texlite init`。
+<details>
+<summary>手动初始化（原生 Compose）</summary>
+
+在仓库目录执行以下命令。如果在 `.env` 中自定义了挂载路径，请按实际路径创建目录，并确保配置的 UID/GID 能读写两个目录。
+
+```sh
+test -f .env || cp env.example .env
+(umask 077 && mkdir -p \
+  "$HOME/.config/texlite-docker" \
+  "$HOME/.local/share/texlite-docker")
+
+docker compose config --quiet &&
+  docker compose run --rm texlite init &&
+  docker compose up -d --wait
+```
+
+按提示输入初始管理员密码。每套部署只需初始化一次。
+
+</details>
 
 ## 配置参考
 
@@ -59,6 +77,9 @@ docker compose up -d
 
 ## 从 deployment.json 迁移
 
+<details>
+<summary>展开迁移步骤</summary>
+
 原生 Compose 使用 `.env`。已部署的实例继续使用原有的配置、数据库和管理员账号。
 
 1. 停止旧服务，一起备份原配置目录和数据目录。更新仓库前可执行 `./scripts/compose.sh stop texlite`。如果已经更新，用 `docker compose ls -a` 或 `docker ps` 找到旧部署并停止其容器。
@@ -77,6 +98,8 @@ docker compose up -d
 4. 执行 `docker compose up -d`，验证原管理员能登录、原项目可以访问。已初始化的实例跳过 `init`。如需分开进行 Compose 迁移和镜像升级，可以用 `TEXLITE_IMAGE` 固定原镜像版本。
 
 将调用旧脚本的自动化任务改为直接调用 Compose。旧配置中的四个初始化值已写入现有配置或数据库。
+
+</details>
 
 TexLite 面向小型可信团队。请将项目源码、项目级 `latexmkrc`、Git token 和管理员凭据视为可信输入。
 
