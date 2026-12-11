@@ -20,33 +20,36 @@ To release a newer TeX Live snapshot, update only its fixed `FROM` line, test, a
 
 ## Local maintenance
 
-Run the launcher for an end-to-end local build:
+Follow the README to configure a local `.env` with dedicated paths for test config and data. Use a separate Compose project name and host port to keep the test independent of any deployed instance. Set `TEXLITE_IMAGE=texlite:local` in the test environment, then build and start the test deployment.
 
 ```bash
-docker build -t zhongpu/texlite:latest .
-./scripts/compose.sh up -d
-./scripts/compose.sh logs -f
-./scripts/compose.sh down
+docker build -t texlite:local .
+./scripts/init.sh
+docker compose up -d
+docker compose logs -f texlite
 ```
+
+Initialize each test deployment once. You can also create the bind mount sources yourself and run `docker compose run --rm texlite init` to test the manual workflow.
 
 Before publishing, run the static checks used by CI:
 
 ```bash
-bash -n docker-entrypoint.sh scripts/compose.sh
+bash -n docker-entrypoint.sh
+sh -n scripts/init.sh
 node --check scripts/create-config.mjs
+node --check scripts/check-initialized.mjs
+docker compose config -q
 docker build --check --file Dockerfile .
 ```
 
 Then perform a local image build and basic smoke test when practical:
 
 ```bash
-docker build -t zhongpu/texlite:latest .
-./scripts/compose.sh up -d
-./scripts/compose.sh run --rm texlite requirements
-./scripts/compose.sh exec texlite texlite doctor
+docker compose up -d
+docker compose run --rm texlite requirements
+docker compose exec texlite texlite doctor
+docker compose down
 ```
-
-End users copy `deployment.example.json` to ignored `deployment.json`; the launcher translates its small set of host and first-initialization settings into the internal Compose configuration before Docker starts. The persistent configuration and data directories are intentionally outside the repository. Do not test two containers against the same data directory at once.
 
 ## GitHub Actions and Docker Hub
 
@@ -82,8 +85,10 @@ For example, tag `v0.1.0` produces `zhongpu/texlite:0.1.0`, its normal semver al
 6. Test the published image through Compose:
 
    ```bash
-   ./scripts/compose.sh pull
-   ./scripts/compose.sh up -d
+   docker compose pull
+   docker compose up -d
    ```
 
-The end-user Compose launcher intentionally follows `zhongpu/texlite:latest`; each stable release also retains its exact semver tag for traceability and rollback outside this launcher.
+The first release with native Compose should link to the migration instructions in both READMEs and identify the removal of `scripts/compose.sh` and the switch from `deployment.json` to `.env` as a breaking change. Publish the image from the same release so fresh installations have the interactive `docker compose run --rm texlite init` entrypoint.
+
+Compose defaults to `zhongpu/texlite:latest`. Set `TEXLITE_IMAGE` to a stable release tag or digest when testing a specific image or following a separate rollback procedure.

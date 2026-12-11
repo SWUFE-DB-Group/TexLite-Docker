@@ -1,89 +1,85 @@
 # TexLite Docker Deployment
 
-The image includes Chromium for server-side draw.io PDF export.
+[简体中文](README.zh-CN.md) · [Docker Hub](https://hub.docker.com/r/zhongpu/texlite)
 
-[![Docker Hub](https://img.shields.io/docker/v/zhongpu/texlite?label=Docker%20Hub)](https://hub.docker.com/r/zhongpu/texlite)
+Run [TexLite](https://www.npmjs.com/package/texlite) with Docker Engine and the Docker Compose plugin. The image includes TeX Live, Git, Harper, and Chromium for server-side draw.io PDF export.
 
-This repository is a small Docker Compose launcher for a released [TexLite](https://www.npmjs.com/package/texlite) image. It keeps configuration, SQLite data, projects, PDFs, and credentials outside the checkout. `docker` and `docker-compose` are the only host requirements.
+**Upgrading from `scripts/compose.sh`?** The switch to native Compose is a breaking change to the deployment workflow. [Migrate your existing deployment](#migrate-from-deploymentjson) before starting it with the new Compose file.
 
+## Install
 
-## Get Started
+Run these commands on the Docker host. They assume a local Docker Engine and the default storage paths.
 
-```bash
-git clone https://github.com/SWUFE-DB-Group/TexLite-Docker.git
+```sh
+git clone https://github.com/SWUFE-DB-Group/TexLite-Docker.git texlite-docker
 cd texlite-docker
-cp deployment.example.json deployment.json
-# Edit deployment.json before the first start.
-./scripts/compose.sh pull
-./scripts/compose.sh up -d
+./scripts/init.sh
+docker compose up -d
 ```
 
-The first interactive launch asks for the administrator password. Then open <http://127.0.0.1:3040>.
+`./scripts/init.sh` only needs to be run once per deployment. It creates missing `.env`, config, and data paths and prompts for an initial administrator password of at least eight characters. If the database already has an active administrator, it exits successfully without prompting or changing the account. Sign in at <http://127.0.0.1:3040> as `admin`, or with the username you configured before initialization.
 
-`deployment.example.json` is a ready-to-copy, user-facing startup configuration. `deployment.json` is ignored by Git and is read before Docker starts. Compose directly uses `zhongpu/texlite:latest`; run `./scripts/compose.sh pull` before starting or upgrading to fetch its current version. The wrapper creates the configured host directories and handles container details such as UID/GID internally.
+To customize the deployment, copy `env.example` to `.env` and edit it before running the script. TexLite runs as UID and GID `1000:1000` by default. If your host account uses different IDs, set `TEXLITE_UID` and `TEXLITE_GID` using `id -u` and `id -g` so the container can read and write the mounted directories.
 
-| Setting | Purpose | Default |
+For headless initialization, pass `TEXLITE_INIT_PASSWORD` from your secret store in the environment of `./scripts/init.sh`. The script passes it only to the one-off initialization container. Keep it out of `.env`.
+
+For manual initialization, create both host directories first and give the configured UID/GID read and write access, then run `docker compose run --rm texlite init`.
+
+## Configuration
+
+Compose reads `.env` next to `compose.yaml` when run from the checkout. Set host paths as absolute paths, using `${HOME}` for interpolation if desired. The shell environment takes precedence over `.env`. Run `docker compose config` to inspect the resulting configuration.
+
+| Variable | Default | Applies to |
 | --- | --- | --- |
-| `host` | Host address to bind, such as `127.0.0.1` or `0.0.0.0`. | `127.0.0.1` |
-| `port` | Host port exposed by Docker. | `3040` |
-| `basePath` | Public URL mount point. Use `/` for the root, or a subpath such as `/texlite` or `/tools/texlite`. | `/` |
-| `configDir` | Host directory that stores `texlite.config.json`. | `~/.config/texlite-docker` |
-| `dataDir` | Host directory for projects, SQLite data, PDFs, and histories. | `~/.local/share/texlite-docker` |
-| `siteName` | Website title created at the first initialization. | `TexLite` |
-| `adminEmail` | Administrator contact email created at the first initialization. | Empty |
-| `adminUsername` | First administrator username. | `admin` |
-| `adminDisplayName` | First administrator display name. | `Administrator` |
+| `TEXLITE_UID` / `TEXLITE_GID` | `1000` / `1000` | Numeric user and group for the container and its files. |
+| `TEXLITE_CONFIG_DIR` | `${HOME}/.config/texlite-docker` | Host directory mounted at `/config`, containing `texlite.config.json`. |
+| `TEXLITE_DATA_DIR` | `${HOME}/.local/share/texlite-docker` | Host directory mounted at `/data`, containing SQLite, projects, PDFs, and history. |
+| `TEXLITE_BIND_ADDRESS` | `127.0.0.1` | Host address for the published port. |
+| `TEXLITE_HOST_PORT` | `3040` | Published host port. The container listens on `3040`. |
+| `TEXLITE_BASE_PATH` | `/` | Public URL path, such as `/texlite` or `/tools/texlite`. |
+| `TEXLITE_IMAGE` | `zhongpu/texlite:latest` | Full image reference. Use a versioned tag or digest to pin it. |
+| `TEXLITE_INIT_SITE_NAME` | `TexLite` | Site name written to the config on initialization. |
+| `TEXLITE_INIT_ADMIN_EMAIL` | Empty | Administrator contact email written to the config on initialization. |
+| `TEXLITE_INIT_USERNAME` | `admin` | Initial administrator login. |
+| `TEXLITE_INIT_DISPLAY_NAME` | `Administrator` | Initial administrator display name. |
 
-Existing `deployment.json` files that omit `basePath` remain compatible and use `/`.
+Apply changes to the Compose configuration with `docker compose up -d` so Compose can recreate the container. After initialization, edit the mounted `texlite.config.json` and restart TexLite to change the site name or contact email. Manage administrator accounts in TexLite's User Management page.
 
-The initial administrator password is intentionally not in `deployment.json`; the launcher requests it interactively on the first `up` command.
+## Operations and backups
 
-## Persistent data
-
-The default `deployment.example.json` mounts these locations:
-
-| Host location | Container location | Contents |
-| --- | --- | --- |
-| `${XDG_CONFIG_HOME:-~/.config}/texlite-docker` | `/config` | `texlite.config.json` |
-| `${XDG_DATA_HOME:-~/.local/share}/texlite-docker` | `/data` | SQLite database, projects, retained PDFs, histories, and temporary work |
-
-You can change both host paths in `deployment.json`. Back them up: deleting this Git checkout or replacing the container does not delete them. Do not run two TexLite containers against the same data directory.
-
-## Useful commands
-
-| Command | Meaning |
+| Command | Purpose |
 | --- | --- |
-| `./scripts/compose.sh ps` | Show the TexLite container status. |
-| `./scripts/compose.sh logs -f` | Stream the container log until you press <kbd>Ctrl</kbd>+<kbd>C</kbd>. |
-| `./scripts/compose.sh pull` | Download the current `zhongpu/texlite:latest` image. Run this before an upgrade. |
-| `./scripts/compose.sh up -d` | Create or update the container and run it in the background. |
-| `./scripts/compose.sh run --rm texlite requirements` | Run `requirements` in a temporary container, then remove it when the command exits. It still uses the service's normal environment and mounted configuration and data directories. |
-| `./scripts/compose.sh exec texlite texlite doctor` | Check the running installation, including its mounted configuration and data directory. |
-| `./scripts/compose.sh down` | Stop and remove the container and network. Persistent configuration and data are retained. |
+| `docker compose ps` | Show the service status. |
+| `docker compose logs -f texlite` | Follow TexLite logs. |
+| `docker compose exec texlite texlite doctor` | Check the running installation. |
+| `docker compose run --rm texlite requirements` | Check requirements in a one-off container. |
+| `docker compose down` | Remove the service container and its default network. Bind-mounted files remain on the host. |
 
-## Upgrade
+For an upgrade, stop the service with `docker compose stop texlite` and back up both host directories together. Stopping the service gives SQLite and the project files a consistent backup. Update the checkout with `git pull --ff-only`, update `TEXLITE_IMAGE` if you pin it, and run `docker compose pull` followed by `docker compose up -d`. Check the logs and sign in after updating. Run one TexLite instance per data directory.
 
-For a normal upgrade, update both this launcher and the TexLite image:
+## Migrate from deployment.json
 
-```bash
-git status
-git pull --ff-only
-./scripts/compose.sh pull
-./scripts/compose.sh up -d
-```
+The native workflow uses `.env`. Existing installations continue with their mounted configuration, database, and administrator account.
 
-`git pull --ff-only` updates the Compose launcher, scripts, example configuration, and documentation. `./scripts/compose.sh pull` updates the `zhongpu/texlite:latest` image. If `git status` reports changes to tracked files, resolve them before pulling. Ignored `deployment.json` and the mounted configuration/data directories are not changed by `git pull`. If you only need a newer image and not launcher changes, run the final two commands.
+1. Stop the old service and back up the original config and data directories together. Before updating the checkout, you can stop it with `./scripts/compose.sh stop texlite`. If you already updated, find the old deployment with `docker compose ls -a` or `docker ps` and stop its container.
+2. Copy `env.example` to `.env` and transfer the settings below from your old `deployment.json`.
 
-## Configuration and security
+   | Previous key | Variable |
+   | --- | --- |
+   | `configDir` | `TEXLITE_CONFIG_DIR` |
+   | `dataDir` | `TEXLITE_DATA_DIR` |
+   | `host` | `TEXLITE_BIND_ADDRESS` |
+   | `port` | `TEXLITE_HOST_PORT` |
+   | `basePath` | `TEXLITE_BASE_PATH` (defaults to `/` if omitted) |
 
-Use `deployment.json` for Docker-level settings and the initial site/administrator values. `basePath` is passed to every container launch as `TEXLITE_BASE_PATH`, so changing it and running `./scripts/compose.sh up -d` takes effect even when `texlite.config.json` already exists. Do not use `restart` alone for this change: it does not recreate the container with the new environment. The four site/administrator values apply only while TexLite creates its first configuration and administrator. Afterwards, edit the mounted `texlite.config.json` to change the website name or administrator contact email, and use TexLite's User Management page to manage administrators. The example publishes the container's port `3040` only on `127.0.0.1:3040`; keep that local binding unless you deliberately place a TLS-enabled reverse proxy in front of it.
+   Resolve old `~/` paths to the same absolute directories. Set `TEXLITE_UID` and `TEXLITE_GID` to the IDs used by the old container. The old script used the IDs of the account that ran it. If the old container is still present, `docker inspect --format '{{.Config.User}}' OLD_CONTAINER` shows the exact pair.
+3. Keep the same Compose project name so Compose can find and replace the existing service. In the same checkout the default name stays the same. If you moved the checkout or used a custom name, set `COMPOSE_PROJECT_NAME` in `.env` to the name shown by `docker compose ls -a`. Check the resolved mounts with `docker compose config` and confirm the config directory contains the old `texlite.config.json`.
+4. Run `docker compose up -d` and verify your existing administrator login and projects. An initialized deployment skips the `init` command. Use `TEXLITE_IMAGE` to keep the previous release pinned if you want to migrate Compose and upgrade the image separately.
 
-### Reverse-proxy subpath
-
-To serve TexLite below a path shared with other applications, set `"basePath": "/texlite"` in `deployment.json`. The public URL is then `https://example.com/texlite/`. Your reverse proxy must forward that prefix unchanged, including WebSocket upgrade requests; do not use a proxy rule that strips `/texlite`. See the upstream [TexLite operations guide](https://github.com/SWUFE-DB-Group/TexLite/blob/79eee306ba2bc16908b519270b9f1ec227096c09/OPERATIONS.md#reverse-proxy-subpath) for Nginx and Caddy examples.
+Update any automation that used the old script. The four first-initialization values in `deployment.json` are already recorded in the existing configuration or database.
 
 TexLite is designed for small, trusted teams. Treat project sources, project-level `latexmkrc`, Git tokens, and administrator credentials as trusted inputs.
 
 ## License
 
-This deployment repository is licensed under [AGPL-3.0](LICENSE), matching TexLite.
+[AGPL-3.0](LICENSE), matching TexLite.

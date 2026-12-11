@@ -50,6 +50,7 @@ RUN apt-get update \
 
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/texlite-docker-entrypoint
 COPY scripts/create-config.mjs /usr/local/lib/texlite-docker/create-config.mjs
+COPY scripts/check-initialized.mjs /usr/local/lib/texlite-docker/check-initialized.mjs
 
 LABEL org.opencontainers.image.title="TexLite Docker deployment" \
       org.opencontainers.image.description="TexLite with a pinned full TeX Live runtime"
@@ -57,7 +58,12 @@ LABEL org.opencontainers.image.title="TexLite Docker deployment" \
 EXPOSE 3040
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e 'fetch("http://127.0.0.1:3040/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))'
+  CMD node -e '\
+    const fs = require("node:fs"); \
+    const configPath = process.env.TEXLITE_CONFIG || "/config/texlite.config.json"; \
+    const basePath = process.env.TEXLITE_BASE_PATH ?? JSON.parse(fs.readFileSync(configPath, "utf8")).server?.basePath ?? "/"; \
+    const prefix = basePath.trim().replace(/\/+$/, ""); \
+    fetch("http://127.0.0.1:3040" + prefix + "/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))'
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/texlite-docker-entrypoint"]
 CMD ["serve"]

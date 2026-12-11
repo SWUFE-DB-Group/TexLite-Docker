@@ -1,5 +1,7 @@
 # User-owned deployment settings and diagnostics.
-deployment.json
+.env
+.env.*
+compose.override.yaml
 *.log
 
 # Editor and operating-system metadata.

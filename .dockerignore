@@ -1,7 +1,10 @@
 .git
 .gitignore
+.env
+.env.*
+env.example
+compose.override.yaml
 *.log
 README.md
 README.zh-CN.md
 DEV.md
-deployment.json

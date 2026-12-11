@@ -1,83 +1,82 @@
 # TexLite Docker 部署
 
-这是已发布 [TexLite](https://www.npmjs.com/package/texlite) 镜像的轻量 Docker Compose 启动仓库。配置、SQLite 数据、项目、PDF 与凭据均保存在仓库之外；宿主机只需安装 Docker 和 Docker Compose。
+[English](README.md) · [Docker Hub](https://hub.docker.com/r/zhongpu/texlite)
 
-镜像以前台方式运行 TexLite（不使用 PM2），并内置 Git、Harper CLI、Harper Language Server 与固定的完整 TeX Live 环境。镜像也内置 Chromium，用于在服务端将 draw.io 图表导出为 PDF。宿主机无需额外安装这些依赖。
+使用 Docker Engine 和 Docker Compose 插件部署 [TexLite](https://www.npmjs.com/package/texlite)。镜像内置 TeX Live、Git、Harper 和 Chromium，可在服务端将 draw.io 图表导出为 PDF。
 
-## 开始使用
+**正从 `scripts/compose.sh` 升级？** 切换到原生 Compose 是部署流程的破坏性变更。使用新版 Compose 配置前，请先[迁移现有部署](#从-deploymentjson-迁移)。
 
-```bash
-git clone https://github.com/SWUFE-DB-Group/TexLite-Docker.git
+## 首次部署
+
+在 Docker 宿主机执行以下命令。示例使用本机 Docker Engine 和默认存储路径。
+
+```sh
+git clone https://github.com/SWUFE-DB-Group/TexLite-Docker.git texlite-docker
 cd texlite-docker
-cp deployment.example.json deployment.json
-# 首次启动前请编辑 deployment.json。
-./scripts/compose.sh pull
-./scripts/compose.sh up -d
+./scripts/init.sh
+docker compose up -d
 ```
 
-第一次在交互式终端启动时，脚本会要求输入管理员密码。之后访问 <http://127.0.0.1:3040>。
+`./scripts/init.sh` 对每套部署只需执行一次。它会创建缺失的 `.env`、配置目录和数据目录，并提示输入至少八个字符的初始管理员密码。若数据库已有启用的管理员，脚本会直接成功退出。服务启动后，访问 <http://127.0.0.1:3040>，用 `admin` 或初始化前配置的用户名登录。
 
-`deployment.example.json` 是可直接复制、面向用户的启动配置。`deployment.json` 被 Git 忽略，并会在 Docker 启动前读取。Compose 直接使用 `zhongpu/texlite:latest`；启动或升级前执行 `./scripts/compose.sh pull`，即可拉取其当前版本。启动脚本会创建所配置的宿主机目录，并在内部处理 UID/GID 等容器细节。
+如需自定义部署，先将 `env.example` 复制为 `.env` 并编辑，再执行脚本。TexLite 默认以 UID/GID `1000:1000` 运行。如果宿主机账户的 ID 不同，可根据 `id -u` 和 `id -g` 的输出设置 `TEXLITE_UID` 和 `TEXLITE_GID`，让容器能读写挂载目录。
 
-| 配置项 | 用途 | 默认值 |
+无人值守初始化时，从凭据存储将 `TEXLITE_INIT_PASSWORD` 提供给 `./scripts/init.sh` 进程。脚本只把密码传给一次性初始化容器，请勿写入 `.env`。
+
+手动初始化时，先创建两个宿主机目录并确保配置的 UID/GID 能读写，再执行 `docker compose run --rm texlite init`。
+
+## 配置参考
+
+在仓库目录运行 Compose 时，它会读取 `compose.yaml` 旁边的 `.env`。宿主机路径使用绝对路径，也可以用 `${HOME}` 插值。Shell 环境变量优先于 `.env`。执行 `docker compose config` 可以查看最终配置。
+
+| 变量 | 默认值 | 用途 |
 | --- | --- | --- |
-| `host` | 宿主机绑定地址，例如 `127.0.0.1` 或 `0.0.0.0`。 | `127.0.0.1` |
-| `port` | Docker 对外暴露的宿主机端口。 | `3040` |
-| `basePath` | TexLite 对外访问的 URL 前缀。根路径使用 `/`；子路径可使用 `/texlite`、`/tools/texlite` 等。 | `/` |
-| `configDir` | 存放 `texlite.config.json` 的宿主机目录。 | `~/.config/texlite-docker` |
-| `dataDir` | 存放项目、SQLite 数据、PDF 和历史版本的宿主机目录。 | `~/.local/share/texlite-docker` |
-| `siteName` | 首次初始化时创建的网站标题。 | `TexLite` |
-| `adminEmail` | 首次初始化时创建的管理员联系邮箱。 | 留空 |
-| `adminUsername` | 第一个管理员的用户名。 | `admin` |
-| `adminDisplayName` | 第一个管理员的显示名称。 | `Administrator` |
+| `TEXLITE_UID` / `TEXLITE_GID` | `1000` / `1000` | 容器进程和所创建文件的数字用户 ID 与组 ID。 |
+| `TEXLITE_CONFIG_DIR` | `${HOME}/.config/texlite-docker` | 挂载到 `/config`，存放 `texlite.config.json`。 |
+| `TEXLITE_DATA_DIR` | `${HOME}/.local/share/texlite-docker` | 挂载到 `/data`，存放 SQLite、项目、PDF 和历史版本。 |
+| `TEXLITE_BIND_ADDRESS` | `127.0.0.1` | 发布端口的宿主机绑定地址。 |
+| `TEXLITE_HOST_PORT` | `3040` | 发布的宿主机端口。容器监听 `3040`。 |
+| `TEXLITE_BASE_PATH` | `/` | 对外访问的 URL 前缀，例如 `/texlite` 或 `/tools/texlite`。 |
+| `TEXLITE_IMAGE` | `zhongpu/texlite:latest` | 完整镜像引用。可用版本标签或摘要固定镜像。 |
+| `TEXLITE_INIT_SITE_NAME` | `TexLite` | 首次初始化时写入配置的站点名称。 |
+| `TEXLITE_INIT_ADMIN_EMAIL` | 留空 | 首次初始化时写入配置的管理员联系邮箱。 |
+| `TEXLITE_INIT_USERNAME` | `admin` | 初始管理员的登录名。 |
+| `TEXLITE_INIT_DISPLAY_NAME` | `Administrator` | 初始管理员的显示名称。 |
 
-已有的 `deployment.json` 即使尚未包含 `basePath`，也仍然兼容，并会默认使用 `/`。
+修改 Compose 配置后，执行 `docker compose up -d` 以按需重建容器。初始化后，修改已挂载的 `texlite.config.json` 并重启服务可更新站点名称或联系邮箱。管理员账号在 TexLite 的「用户管理」页面管理。
 
-初始管理员密码不会写入 `deployment.json`；首次执行 `up` 时，启动脚本会在终端中交互式请求密码。
+## 运维与备份
 
-## 持久化数据
-
-默认的 `deployment.example.json` 挂载以下位置：
-
-| 宿主机位置 | 容器位置 | 内容 |
-| --- | --- | --- |
-| `${XDG_CONFIG_HOME:-~/.config}/texlite-docker` | `/config` | `texlite.config.json` |
-| `${XDG_DATA_HOME:-~/.local/share}/texlite-docker` | `/data` | SQLite 数据库、项目、保留 PDF、历史版本与临时文件 |
-
-可在 `deployment.json` 中修改这两个宿主机路径。请备份它们：删除此 Git 检出或替换容器不会删除数据。不要让两个 TexLite 容器同时使用同一个数据目录。
-
-## 常用命令
-
-| 命令 | 含义 |
+| 命令 | 用途 |
 | --- | --- |
-| `./scripts/compose.sh ps` | 查看 TexLite 容器的状态。 |
-| `./scripts/compose.sh logs -f` | 持续显示容器日志；按 <kbd>Ctrl</kbd>+<kbd>C</kbd> 退出查看。 |
-| `./scripts/compose.sh pull` | 下载当前的 `zhongpu/texlite:latest` 镜像；升级前应执行一次。 |
-| `./scripts/compose.sh up -d` | 创建或更新容器，并在后台运行。 |
-| `./scripts/compose.sh run --rm texlite requirements` | 在临时容器中执行 `requirements`，命令退出后自动删除该容器。仍会使用服务的常规环境变量以及挂载的配置和数据目录。 |
-| `./scripts/compose.sh exec texlite texlite doctor` | 检查正在运行的安装，包括已挂载的配置和数据目录。 |
-| `./scripts/compose.sh down` | 停止并移除容器和网络；持久化配置和数据不会被删除。 |
+| `docker compose ps` | 查看服务状态。 |
+| `docker compose logs -f texlite` | 持续查看 TexLite 日志。 |
+| `docker compose exec texlite texlite doctor` | 检查正在运行的安装。 |
+| `docker compose run --rm texlite requirements` | 在一次性容器中检查运行依赖。 |
+| `docker compose down` | 移除容器和默认网络。绑定挂载的数据仍保存在宿主机。 |
 
-## 升级
+升级时，先用 `docker compose stop texlite` 停止服务，再一起备份两个宿主机目录，保证 SQLite 和项目文件一致。运行 `git pull --ff-only` 更新仓库。如果固定了镜像版本，请更新 `TEXLITE_IMAGE`。执行 `docker compose pull` 和 `docker compose up -d`，然后检查日志并登录确认。每个数据目录只供一个 TexLite 实例使用。
 
-常规升级时，应同时更新本启动器仓库和 TexLite 镜像：
+## 从 deployment.json 迁移
 
-```bash
-git status
-git pull --ff-only
-./scripts/compose.sh pull
-./scripts/compose.sh up -d
-```
+原生 Compose 使用 `.env`。已部署的实例继续使用原有的配置、数据库和管理员账号。
 
-`git pull --ff-only` 会更新 Compose 启动器、脚本、示例配置和文档；`./scripts/compose.sh pull` 会更新 `zhongpu/texlite:latest` 镜像。若 `git status` 显示已跟踪文件存在改动，请先处理这些改动再拉取。被忽略的 `deployment.json` 以及挂载的配置/数据目录不会被 `git pull` 修改。若只需要新版镜像而不需要启动器改动，则执行最后两条命令即可。
+1. 停止旧服务，一起备份原配置目录和数据目录。更新仓库前可执行 `./scripts/compose.sh stop texlite`。如果已经更新，用 `docker compose ls -a` 或 `docker ps` 找到旧部署并停止其容器。
+2. 将 `env.example` 复制为 `.env`，把旧 `deployment.json` 中的设置迁过来。
 
-## 配置与安全
+   | 旧配置项 | 变量 |
+   | --- | --- |
+   | `configDir` | `TEXLITE_CONFIG_DIR` |
+   | `dataDir` | `TEXLITE_DATA_DIR` |
+   | `host` | `TEXLITE_BIND_ADDRESS` |
+   | `port` | `TEXLITE_HOST_PORT` |
+   | `basePath` | `TEXLITE_BASE_PATH`（原配置省略时默认为 `/`） |
 
-使用 `deployment.json` 配置 Docker 层面的宿主机端口、绑定地址及初始网站/管理员信息。`basePath` 会在每次启动容器时作为 `TEXLITE_BASE_PATH` 传入；因此即使 `texlite.config.json` 已存在，修改该项后执行 `./scripts/compose.sh up -d` 也会生效。不要只执行 `restart`，它不会使用新的环境变量重建容器。网站与管理员的四项初始化信息只在 TexLite 创建第一个配置和管理员时生效。之后，如需修改网站标题或管理员联系邮箱，请编辑挂载的 `texlite.config.json`；如需管理管理员账户，请使用 TexLite 的“用户管理”页面。示例仅将容器的 `3040` 端口暴露为 `127.0.0.1:3040`；除非明确在其前方配置 TLS 反向代理，否则请保持本机绑定。
+   将以 `~/` 开头的旧路径展开为指向同一目录的绝对路径。`TEXLITE_UID` 和 `TEXLITE_GID` 沿用旧容器的 ID。旧脚本使用运行它的账户 ID。如果旧容器还在，可以用 `docker inspect --format '{{.Config.User}}' OLD_CONTAINER` 查看准确值。
+3. 沿用原 Compose 项目名，便于 Compose 找到并替换原服务。同一个仓库目录的默认项目名保持一致。如果迁移了仓库目录或曾自定义项目名，在 `.env` 中将 `COMPOSE_PROJECT_NAME` 设为 `docker compose ls -a` 显示的旧名称。运行 `docker compose config` 确认挂载路径，并确认配置目录仍包含原来的 `texlite.config.json`。
+4. 执行 `docker compose up -d`，验证原管理员能登录、原项目可以访问。已初始化的实例跳过 `init`。如需分开进行 Compose 迁移和镜像升级，可以用 `TEXLITE_IMAGE` 固定原镜像版本。
 
-### 通过反向代理部署到子路径
-
-若 TexLite 与其他应用共用同一域名，可在 `deployment.json` 中设置 `"basePath": "/texlite"`。这时对外地址为 `https://example.com/texlite/`。反向代理必须保留 `/texlite` 前缀，并转发 WebSocket 升级请求；不要使用会剥离该前缀的代理规则。Nginx 与 Caddy 的示例见上游 [TexLite 运维文档](https://github.com/SWUFE-DB-Group/TexLite/blob/79eee306ba2bc16908b519270b9f1ec227096c09/OPERATIONS.md#reverse-proxy-subpath)。
+将调用旧脚本的自动化任务改为直接调用 Compose。旧配置中的四个初始化值已写入现有配置或数据库。
 
 TexLite 面向小型可信团队。请将项目源码、项目级 `latexmkrc`、Git token 和管理员凭据视为可信输入。
 

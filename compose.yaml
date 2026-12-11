@@ -1,24 +1,27 @@
 services:
   texlite:
-    image: zhongpu/texlite:latest
+    image: ${TEXLITE_IMAGE:-zhongpu/texlite:latest}
     restart: unless-stopped
-    user: "${TEXLITE_UID}:${TEXLITE_GID}"
+    user: "${TEXLITE_UID:-1000}:${TEXLITE_GID:-1000}"
     working_dir: /data
     environment:
       HOME: /data
       TEXLITE_CONFIG: /config/texlite.config.json
-      TEXLITE_BASE_PATH: ${TEXLITE_BASE_PATH}
-      TEXLITE_INIT_PASSWORD: ${TEXLITE_INIT_PASSWORD:-}
-      TEXLITE_INIT_SITE_NAME: ${TEXLITE_INIT_SITE_NAME}
-      TEXLITE_INIT_ADMIN_EMAIL: ${TEXLITE_INIT_ADMIN_EMAIL}
-      TEXLITE_INIT_USERNAME: ${TEXLITE_INIT_USERNAME}
-      TEXLITE_INIT_DISPLAY_NAME: ${TEXLITE_INIT_DISPLAY_NAME}
+      TEXLITE_BASE_PATH: ${TEXLITE_BASE_PATH:-/}
+      TEXLITE_INIT_SITE_NAME: ${TEXLITE_INIT_SITE_NAME:-TexLite}
+      TEXLITE_INIT_ADMIN_EMAIL: ${TEXLITE_INIT_ADMIN_EMAIL:-}
+      TEXLITE_INIT_USERNAME: ${TEXLITE_INIT_USERNAME:-admin}
+      TEXLITE_INIT_DISPLAY_NAME: ${TEXLITE_INIT_DISPLAY_NAME:-Administrator}
     volumes:
       - type: bind
-        source: ${TEXLITE_CONFIG_DIR}
+        source: ${TEXLITE_CONFIG_DIR:-${HOME}/.config/texlite-docker}
         target: /config
+        bind:
+          create_host_path: false
       - type: bind
-        source: ${TEXLITE_DATA_DIR}
+        source: ${TEXLITE_DATA_DIR:-${HOME}/.local/share/texlite-docker}
         target: /data
+        bind:
+          create_host_path: false
     ports:
-      - "${TEXLITE_BIND_ADDRESS}:${TEXLITE_HOST_PORT}:3040"
+      - "${TEXLITE_BIND_ADDRESS:-127.0.0.1}:${TEXLITE_HOST_PORT:-3040}:3040"
