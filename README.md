@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Docker Hub](https://hub.docker.com/r/zhongpu/texlite)
 
-Run [TexLite](https://www.npmjs.com/package/texlite) with Docker Engine and the Docker Compose plugin. The image includes TeX Live, Git, Harper, and Chromium for server-side draw.io PDF export.
+Run [TexLite](https://www.npmjs.com/package/texlite) on a host with Docker Engine, the Docker Compose plugin, and standard shell utilities. The image supplies Node.js for TexLite and its initialization helpers. It also includes TeX Live, Git, Harper, and Chromium for server-side draw.io PDF export.
 
 **Upgrading from `scripts/compose.sh`?** The switch to native Compose is a breaking change to the deployment workflow. [Migrate your existing deployment](#migrate-from-deploymentjson) before starting it with the new Compose file.
 

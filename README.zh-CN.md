@@ -2,7 +2,7 @@
 
 [English](README.md) · [Docker Hub](https://hub.docker.com/r/zhongpu/texlite)
 
-使用 Docker Engine 和 Docker Compose 插件部署 [TexLite](https://www.npmjs.com/package/texlite)。镜像内置 TeX Live、Git、Harper 和 Chromium，可在服务端将 draw.io 图表导出为 PDF。
+宿主机只需 Docker Engine、Docker Compose 插件和系统自带的 Shell 工具即可部署 [TexLite](https://www.npmjs.com/package/texlite)。镜像提供 TexLite 和初始化辅助程序所需的 Node.js，并内置 TeX Live、Git、Harper 和 Chromium，可在服务端将 draw.io 图表导出为 PDF。
 
 **正从 `scripts/compose.sh` 升级？** 切换到原生 Compose 是部署流程的破坏性变更。使用新版 Compose 配置前，请先[迁移现有部署](#从-deploymentjson-迁移)。
 
